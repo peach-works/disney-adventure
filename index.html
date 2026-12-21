@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Our Adventure">
+<meta name="theme-color" content="#8a1746">
+<title>Our Disney Adventure</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff7f8,#1c0b13);--card:light-dark(#fff,#2c131e);--ink:light-dark(#2a0a17,#ffeef3);--soft:light-dark(#75505f,#d0a9b7);--line:light-dark(#efd5dc,#4b2535);--berry:#8a1746;--gold:#ffc233;--link:light-dark(#8a1746,#ff9dbd);--bad:light-dark(#b3261e,#ff9a92)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{background:var(--berry);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 16px 16px}
+header h1{margin:0 0 2px;font-size:26px;line-height:1.1}
+header p{margin:0;font-size:14px;color:#ffdbe6}
+.seg{display:flex;gap:6px;margin-top:12px}
+.seg button{flex:1;background:#ffffff22;color:#fff;border:0}
+.seg button[aria-pressed=true]{background:var(--gold);color:#2a0a17}
+main{max-width:720px;margin:auto;padding:16px}
+h2{font-size:20px;margin:22px 0 8px}h2:first-child{margin-top:0}
+button,input,select{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+button{font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.top{display:flex;gap:12px;align-items:center}.top>div:first-child{flex:1}
+.name{font-weight:700}.sub{font-size:14px;color:var(--soft)}
+.wait{font-size:26px;font-weight:800;text-align:right;line-height:1}.wait small{display:block;font-size:13px;font-weight:500;color:var(--soft)}
+.best{background:var(--gold);color:#2a0a17;border:0}.best .sub,.best small{color:#4d2b00}.best .name{font-size:22px;line-height:1.15}.best .wait{font-size:38px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1 1 auto}
+.on{background:var(--berry);color:#fff;border-color:var(--berry)}
+.warn{color:var(--bad);font-size:14px;font-weight:600}.best .warn{color:#7d1006}
+.done .name{text-decoration:line-through}.done{opacity:.65}
+.note{font-size:14px;color:var(--soft)}a{color:var(--link)}
+#map{height:52vh;min-height:300px;border-radius:14px;border:1px solid var(--line);z-index:0;margin-bottom:10px}
+.pin{background:var(--berry);color:#fff;border:2px solid #fff;border-radius:16px;font:700 13px/24px system-ui;text-align:center;box-shadow:0 1px 4px #0007}.pin.low{background:var(--gold);color:#2a0a17}.pin.off{background:#77666c}.pin.food{background:#20566b}.pin.sel{outline:3px solid #2a0a17}
+nav{z-index:10;position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;padding:8px 0;font-size:14px}
+nav button[aria-current=page]{background:var(--berry);color:#fff}
+label{display:block;font-size:14px;color:var(--soft)}label input,label select{width:100%;display:block;color:var(--ink)}
+textarea{width:100%;min-height:80px;font:13px/1.4 monospace;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:8px}
+</style>
+</head>
+<body>
+<header><h1>Our Disney Adventure</h1><p id="status" role="status">Loading live queues</p><div class="seg" id="parks"></div></header>
+<main id="view"></main>
+<nav id="nav" aria-label="Main"></nav>
+<script>
+{
+const API='https://api.themeparks.wiki/v1/entity/', KEY='oda1';
+const PARKS={dlp:{n:'Disneyland Park',id:'dae968d5-630d-4719-8b06-3d107e944401'},daw:{n:'Adventure World',id:'ca888437-ebb4-4d50-aed2-d227f7096968'}};
+const TABS={now:'Now',rides:'Rides',map:'Map',plan:'Plan',shows:'Shows',setup:'Set-up'};
+// Minimum heights in cm. Guide only: the sign at the ride decides.
+const HEIGHT=[[/Indiana Jones/,140],[/Hyperspace/,120],[/Flight Force/,120],[/RC Racer/,120],[/Crush/,107],[/Big Thunder/,102],[/Star Tours/,102],[/Tower of Terror/,102],[/Autopia/,81],[/Parachute/,81]];
+const MINOR=/Playground|Beach|Railroad|Vehicles|Shootin|Passage|Galerie|Cabane|Adventure Isle|Galleon|Tanière|Nautilus|Labyrinth/;
+const NOTE=[[/Indiana Jones|Tanière|Riverboat/,'Closes for refurbishment on 4 January'],[/Autopia/,'Under 132 cm rides with someone taller']];
+const fresh=()=>({park:'dlp',tab:'now',family:[],rides:{},plan:[],target:30,live:{},sched:{},places:{},gps:false});
+let S=fresh();try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const paris=(d=new Date())=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,time:`${p.hour}:${p.minute}`}};
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3,5);
+const until=t=>mins(t)-mins(paris().time);
+const first=(list,n)=>list.find(([r])=>r.test(n))?.[1];
+const items=(park=S.park)=>S.live[park]?.items||[];
+const rs=id=>S.rides[id]||{};
+const today=()=>paris().date;
+const isDone=id=>rs(id).done===today();
+const short=n=>first(HEIGHT,n)?S.family.filter(f=>+f.h&&+f.h<first(HEIGHT,n)):[];
+let msg='',busy=false,filter='all',day='',me=null,map=null,layer=null,mapPark='',sel='',food=false,gmsg='';
+const place=(id,park=S.park)=>S.places[park]?.list.find(p=>p.id===id);
+const metres=(a,b)=>{const r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.hypot(x,y)*6371000};
+// Straight line plus 35% for winding paths, at an easy family pace of 60 m a minute.
+const walk=id=>{const p=place(id);if(!me||!p)return null;const m=metres(me,p);return m>2500?null:Math.max(1,Math.round(m*1.35/60))};
+const locate=()=>new Promise(done=>{if(!navigator.geolocation){gmsg='This browser cannot share location.';return done()}navigator.geolocation.getCurrentPosition(p=>{me={la:p.coords.latitude,lo:p.coords.longitude};S.gps=true;gmsg=metres(me,{la:48.8705,lo:2.777})>2500?'You are not at the parks, so walking times are off.':'';save();done()},e=>{me=null;if(e.code===1)S.gps=false;gmsg=e.code===1?'Location is blocked. Allow it for this site in your phone settings.':'Could not find you. Try again outdoors.';save();done()},{enableHighAccuracy:true,timeout:12000,maximumAge:60000})});
+
+async function load(){
+  if(busy)return;busy=true;head();if(S.gps)await locate();
+  const res=await Promise.allSettled(Object.entries(PARKS).map(async([k,p])=>{
+    const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(API+p.id+u,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
+    const j=await get('/live');
+    S.live[k]={at:Date.now(),items:(j.liveData||[]).filter(e=>e.entityType!=='RESTAURANT').map(e=>({id:e.id,n:e.name.replace(/[®™*]/g,'').trim(),t:e.entityType,s:e.status,w:e.queue?.STANDBY?.waitTime??null,single:!!e.queue?.SINGLE_RIDER,paid:!!e.queue?.PAID_RETURN_TIME,vq:!!e.queue?.RETURN_TIME,times:(e.showtimes||[]).filter(x=>x.startTime).map(x=>paris(new Date(x.startTime))).filter(x=>x.date===today()).map(x=>x.time).sort()}))};
+    if(S.sched[k]?.on!==today()){const s=await get('/schedule');S.sched[k]={on:today(),days:(s.schedule||[]).filter(d=>d.type==='OPERATING').map(d=>({date:d.date,o:paris(new Date(d.openingTime)).time,c:paris(new Date(d.closingTime)).time}))}}
+    if(S.places[k]?.on!==today()){const c=await get('/children');S.places[k]={on:today(),list:(c.children||[]).filter(e=>e.location?.latitude&&e.entityType!=='SHOW').map(e=>({id:e.id,n:e.name.replace(/[®™*]/g,'').trim(),t:e.entityType,la:+e.location.latitude,lo:+e.location.longitude}))}}
+  }));
+  msg=res.some(r=>r.status==='rejected')?'Could not refresh. ':'';busy=false;save();head();if(!editing())draw();
+}
+const editing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+function head(){
+  const l=S.live[S.park],h=S.sched[S.park]?.days.find(d=>d.date===today()),age=l&&Math.floor((Date.now()-l.at)/60000);
+  $('status').textContent=(busy?'Refreshing. ':msg)+(l?`Queues ${age<1?'just updated':age>1440?'over a day old':age+' min old'}. `:'No queue data yet. ')+(h?`Open today ${h.o} to ${h.c}. `:'')+`Paris time ${paris().time}`;
+  $('parks').innerHTML=Object.entries(PARKS).map(([k,p])=>`<button data-a="park" data-v="${k}" aria-pressed="${k===S.park}">${p.n}</button>`).join('');
+  $('nav').innerHTML=Object.entries(TABS).map(([k,n])=>`<button data-a="tab" data-v="${k}" ${k===S.tab?'aria-current="page"':''}>${n}</button>`).join('');
+}
+const nextFixed=()=>S.plan.filter(p=>p.day===today()&&!p.done&&p.time&&until(p.time)>=0).sort((a,b)=>mins(a.time)-mins(b.time))[0];
+function ranked(){
+  const nx=nextFixed(),gap=nx?until(nx.time):1e4;
+  return items().filter(r=>r.t==='ATTRACTION'&&r.s==='OPERATING'&&r.w!=null&&!isDone(r.id)&&rs(r.id).pri!=='skip'&&(!MINOR.test(r.n)||rs(r.id).pri)&&r.w+20+(walk(r.id)||0)<=gap)
+    .map(r=>({...r,score:({must:45,like:20}[rs(r.id).pri]??-10)-r.w-(walk(r.id)||0)*1.5-(short(r.n).length?10:0)})).sort((a,b)=>b.score-a.score);
+}
+const waitBox=r=>r.s!=='OPERATING'?`<div class="wait" style="font-size:16px">${{DOWN:'Down',CLOSED:'Closed',REFURBISHMENT:'Refurb'}[r.s]||'Closed'}</div>`:r.w==null?'':`<div class="wait">${+r.w}<small>min</small></div>`;
+const facts=r=>{const h=first(HEIGHT,r.n),o=short(r.n),n=first(NOTE,r.n);return `<div class="sub">${[walk(r.id)&&walk(r.id)+' min walk',h?h+' cm minimum':'No minimum height listed',r.single&&'single rider',r.paid&&'Premier Access'].filter(Boolean).join(' · ')}</div>${n?`<div class="sub">${n}</div>`:''}${o.length?`<div class="warn">${esc(o.map(f=>f.n).join(', '))} too short. Ask about Rider Switch.</div>`:''}`};
+const ride=(r,cls='')=>{const p=rs(r.id).pri;return `<article class="item ${cls} ${isDone(r.id)?'done':''}"><div class="top"><div><div class="name">${esc(r.n)}</div>${facts(r)}</div>${waitBox(r)}</div><div class="row">${[['must','Must do'],['like','Would like'],['skip','Skip']].map(([k,n])=>`<button data-a="pri" data-id="${esc(r.id)}" data-v="${k}" aria-pressed="${p===k}" class="${p===k?'on':''}">${n}</button>`).join('')}<button data-a="done" data-id="${esc(r.id)}">${isDone(r.id)?'Undo':'Done it'}</button><button data-a="addride" data-id="${esc(r.id)}">Plan it</button></div></article>`};
+const V={
+now(){
+  const l=ranked(),nx=nextFixed(),good=l.filter(r=>r.w<=S.target),down=items().filter(r=>r.s==='DOWN'&&rs(r.id).pri==='must');
+  const count=Object.values(S.rides).filter(r=>r.done===today()).length;
+  return `${S.family.length?'':'<div class="item"><div class="name">Add your family first</div><div class="sub">Heights decide which rides are flagged.</div><div class="row"><button data-a="tab" data-v="setup">Open Set-up</button></div></div>'}
+  ${nx?`<div class="item"><div class="name">Next: ${esc(nx.n)} at ${nx.time}</div><div class="sub">In ${until(nx.time)} min. Rides that would make you late are left out below.</div></div>`:''}
+  <h2>Go here next</h2>${l[0]?ride(l[0],'best'):'<p>No open ride fits right now. The park may be closed, or your next plan item is too close.</p>'}
+  ${l.length>1?'<h2>Then consider</h2>'+l.slice(1,4).map(r=>ride(r)).join(''):''}
+  ${down.length?`<p class="warn">Must-dos that have stopped: ${esc(down.map(r=>r.n).join(', '))}</p>`:''}
+  <p class="note">${good.length} rides at or under your ${+S.target} minute limit. ${count} done today. Ranking uses your priorities, the posted wait and your next fixed plan. ${me&&!gmsg?'Walking time counts too.':'Turn on location to count walking time.'}</p>${me&&!gmsg?'':'<button data-a="gps">Use my location</button> '}<span class="note">${gmsg}</span> <button data-a="refresh">Refresh queues</button>`},
+rides(){
+  const f={all:'All',fav:'Favourites',ok:'Everyone fits',left:'Not done'};
+  const l=items().filter(r=>r.t==='ATTRACTION'&&(filter==='all'||filter==='fav'&&['must','like'].includes(rs(r.id).pri)||filter==='ok'&&!short(r.n).length||filter==='left'&&!isDone(r.id))).sort((a,b)=>(a.s!=='OPERATING')-(b.s!=='OPERATING')||MINOR.test(a.n)-MINOR.test(b.n)||a.n.localeCompare(b.n));
+  return `<div class="row" style="margin:0 0 12px">${Object.entries(f).map(([k,n])=>`<button data-a="filter" data-v="${k}" class="${filter===k?'on':''}" aria-pressed="${filter===k}">${n}</button>`).join('')}</div>${l.map(r=>ride(r)).join('')||'<p>Nothing to show yet.</p>'}`},
+map(){return `<div id="map" role="region" aria-label="Park map"></div><div class="row" style="margin:0 0 10px"><button data-a="gps">Show where I am</button><button data-a="food" class="${food?'on':''}" aria-pressed="${food}">Restaurants</button></div><p class="note" id="gmsg" role="status">${gmsg}</p><div id="sel"></div><p class="note">Numbers are posted waits in minutes. Gold is within your ${+S.target} minute limit, grey is closed or stopped. Tap a pin for details.</p>`},
+plan(){
+  day=day||([ '2027-01-02','2027-01-03'].includes(today())?today():'2027-01-02');
+  const l=S.plan.filter(p=>p.day===day);
+  return `<div class="row" style="margin:0 0 12px">${[['2027-01-02','Sat 2 Jan'],['2027-01-03','Sun 3 Jan'],...(['2027-01-02','2027-01-03'].includes(today())?[]:[[today(),'Today (test)']])].map(([k,n])=>`<button data-a="day" data-v="${k}" class="${day===k?'on':''}" aria-pressed="${day===k}">${n}</button>`).join('')}</div>
+  ${l.map(p=>`<article class="item ${p.done?'done':''}"><div class="top"><div><div class="name">${esc(p.n)}</div></div><input type="time" aria-label="Time for ${esc(p.n)}" data-time="${p.k}" value="${esc(p.time)}"></div><div class="row"><button data-a="pdone" data-v="${p.k}">${p.done?'Undo':'Done'}</button><button data-a="up" data-v="${p.k}" aria-label="Move up">Up</button><button data-a="down" data-v="${p.k}" aria-label="Move down">Down</button><button data-a="del" data-v="${p.k}">Remove</button></div></article>`).join('')||'<p>Nothing planned for this day. Add lunch or a character slot below, or press Plan it on a ride or show.</p>'}
+  <form id="addform" class="item"><label>Add something <input id="addname" required maxlength="80" placeholder="Lunch, character meet, meeting point"></label><label>Time, if fixed <input id="addtime" type="time"></label><div class="row"><button class="on">Add to plan</button></div></form>`},
+shows(){
+  const l=items().filter(r=>r.t==='SHOW'&&(r.times.length||r.vq)).map(r=>({...r,nx:r.times.find(t=>until(t)>=0)})).sort((a,b)=>(a.nx?mins(a.nx):a.vq?2000:3000)-(b.nx?mins(b.nx):b.vq?2000:3000));
+  return `<p class="note">Today's times, soonest first. Virtual queues must be joined in the official Disneyland Paris app.</p>${l.map(r=>`<article class="item"><div class="top"><div><div class="name">${esc(r.n)}</div><div class="sub">${r.times.length?r.times.join(', '):'Virtual queue or return time'}</div></div>${r.nx?`<div class="wait">${until(r.nx)<60?until(r.nx)+'<small>min to go</small>':r.nx+'<small>next</small>'}</div>`:r.times.length?'<div class="sub">Finished</div>':''}</div>${r.nx?`<div class="row"><button data-a="addshow" data-id="${esc(r.id)}" data-v="${r.nx}">Plan the ${r.nx}</button></div>`:''}</article>`).join('')||'<p>No show times yet for today.</p>'}`},
+setup(){
+  return `<h2>Family</h2>${S.family.map((f,i)=>`<div class="item top"><div><div class="name">${esc(f.n)}</div><div class="sub">${f.h?esc(f.h)+' cm':'No height set'}</div></div><button data-a="fdel" data-v="${i}">Remove</button></div>`).join('')}
+  <form id="famform" class="item"><label>Name <input id="fname" required maxlength="30"></label><label>Height in cm (optional for adults) <input id="fheight" type="number" inputmode="numeric" min="50" max="220"></label><div class="row"><button class="on">Add person</button></div></form>
+  <h2>Longest queue you like</h2><label>Minutes <input id="target" type="number" inputmode="numeric" min="5" max="180" value="${+S.target}"></label>
+  <h2>Copy to another phone</h2><p class="note">This sends family, priorities and plan. It is a copy, not a live link: later changes do not carry across.</p><textarea id="code" aria-label="Transfer code" placeholder="Paste a code here"></textarea><div class="row"><button data-a="export">Make and copy my code</button><button data-a="import">Load pasted code</button></div><p id="cmsg" role="status" class="note"></p>
+  <h2>About</h2><p class="note">Names, heights, plans and your location stay on this phone. Map by OpenStreetMap. Live data from <a href="https://themeparks.wiki">ThemeParks.wiki</a>. Heights are a guide: Cast Members and the sign at the ride decide. Keep the official app for tickets, Premier Access and character queues. This is a private family tool and is not affiliated with Disney.</p>`}
+};
+const draw=()=>{if(S.tab==='map'&&map&&$('map'))return pins();if(map){map.remove();map=null}$('view').innerHTML=V[S.tab]();if(S.tab==='map')openMap()};
+let lib;
+const leaflet=()=>lib||=new Promise((ok,no)=>{const b='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/',c=document.createElement('link'),j=document.createElement('script');c.rel='stylesheet';c.href=b+'leaflet.min.css';j.src=b+'leaflet.min.js';c.onload=()=>document.head.append(j);j.onload=ok;c.onerror=j.onerror=()=>{lib=null;no()};document.head.append(c)});
+async function openMap(){
+  try{await leaflet()}catch{if($('map'))$('map').innerHTML='<p style="padding:16px">The map needs a signal. Try again when you have one.</p>';return}
+  if(S.tab!=='map'||map||!$('map'))return;
+  map=L.map('map');mapPark='';L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);layer=L.layerGroup().addTo(map);pins();
+}
+function pins(){
+  if(!map)return;const l=(S.places[S.park]?.list||[]).filter(p=>p.t==='RESTAURANT'?food:p.t==='ATTRACTION'&&(!MINOR.test(p.n)||rs(p.id).pri));
+  if(mapPark!==S.park){sel='';map.fitBounds(l.length?L.latLngBounds(l.map(p=>[p.la,p.lo])):[[48.8640,2.7720],[48.8755,2.7800]],{padding:[20,20]});if(l.length)mapPark=S.park}
+  layer.clearLayers();
+  for(const p of l){const r=items().find(x=>x.id===p.id),f=p.t==='RESTAURANT',open=r?.s==='OPERATING',c=f?'food':!open?'off':r.w!=null&&r.w<=S.target?'low':'';
+    L.marker([p.la,p.lo],{title:p.n,zIndexOffset:sel===p.id?1000:0,icon:L.divIcon({className:`pin ${c} ${sel===p.id?'sel':''}`,html:f?'Eat':open?(r.w==null?'Go':String(+r.w)):'x',iconSize:[34,28]})}).on('click',()=>{sel=p.id;pins()}).addTo(layer)}
+  if(me)L.circleMarker([me.la,me.lo],{radius:9,color:'#fff',weight:3,fillColor:'#1673e6',fillOpacity:1}).addTo(layer);
+  const p=place(sel),r=items().find(x=>x.id===sel);
+  $('sel').innerHTML=!p?'':r?ride(r):`<article class="item"><div class="name">${esc(p.n)}</div><div class="sub">${walk(p.id)?walk(p.id)+' min walk':'Restaurant'}</div><div class="row"><button data-a="addplace" data-id="${esc(p.id)}">Plan it</button></div></article>`;
+  $('gmsg').textContent=gmsg;
+}
+const all=()=>{save();head();draw()};
+const add=(n,time='',d=day||today())=>S.plan.push({k:Date.now().toString(36)+Math.random().toString(36).slice(2,6),n,time,day:d,done:false});
+const find=id=>Object.keys(PARKS).flatMap(k=>items(k)).find(r=>r.id===id);
+const move=(k,d)=>{const i=S.plan.findIndex(p=>p.k===k);let j=i+d;while(S.plan[j]&&S.plan[j].day!==S.plan[i].day)j+=d;if(S.plan[j])[S.plan[i],S.plan[j]]=[S.plan[j],S.plan[i]]};
+const tripDay=()=>today()<'2027-01-02'?'2027-01-02':today();
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const{a,v,id}=b.dataset,p=S.plan.find(x=>x.k===v);
+  if(a==='park')S.park=v;else if(a==='tab'){S.tab=v;scrollTo(0,0)}
+  else if(a==='pri')S.rides[id]={...rs(id),pri:rs(id).pri===v?'':v};
+  else if(a==='done')S.rides[id]={...rs(id),done:isDone(id)?'':today()};
+  else if(a==='addride'){add(find(id).n,'',tripDay());b.textContent='Added';save();return}
+  else if(a==='addshow'){add(find(id).n,v,today());b.textContent='Added';save();return}
+  else if(a==='addplace'){add(place(id).n,'',tripDay());b.textContent='Added';save();return}
+  else if(a==='gps'){b.textContent='Finding you';await locate();b.textContent='Show where I am';if(S.tab==='map'&&map&&me&&!gmsg)map.setView([me.la,me.lo],17)}
+  else if(a==='food'){food=!food;b.classList.toggle('on',food);b.setAttribute('aria-pressed',food)}
+  else if(a==='filter')filter=v;else if(a==='day')day=v;
+  else if(a==='pdone')p.done=!p.done;else if(a==='up')move(v,-1);else if(a==='down')move(v,1);
+  else if(a==='del')S.plan=S.plan.filter(x=>x.k!==v);
+  else if(a==='fdel')S.family.splice(+v,1);
+  else if(a==='refresh')return load();
+  else if(a==='export'){const{family,rides,plan,target}=S;$('code').value=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({family,rides,plan,target}))));try{await navigator.clipboard.writeText($('code').value);$('cmsg').textContent='Copied. Paste it into a message to the other phone.'}catch{$('code').select();$('cmsg').textContent='Select the code above and copy it.'}return}
+  else if(a==='import'){try{const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob($('code').value.trim()),c=>c.charCodeAt(0))));if(!Array.isArray(d.family)||!Array.isArray(d.plan)||typeof d.rides!=='object')throw 0;S={...S,family:d.family,rides:d.rides||{},target:+d.target||30,plan:d.plan.map(x=>({k:String(x.k).replace(/\W/g,''),n:String(x.n),time:/^\d\d:\d\d$/.test(x.time)?x.time:'',day:String(x.day),done:!!x.done}))};all();$('cmsg').textContent='Loaded.'}catch{$('cmsg').textContent='That code did not work. Copy the whole code and try again.'}return}
+  all();
+});
+document.addEventListener('submit',e=>{e.preventDefault();
+  if(e.target.id==='addform')add($('addname').value.trim(),$('addtime').value,day);
+  if(e.target.id==='famform')S.family.push({n:$('fname').value.trim(),h:+$('fheight').value||''});
+  all()});
+document.addEventListener('change',e=>{if(e.target.dataset.time){S.plan.find(p=>p.k===e.target.dataset.time).time=e.target.value;save()}if(e.target.id==='target'){S.target=Math.min(180,Math.max(5,+e.target.value||30));save()}});
+const stale=()=>Date.now()-Math.min(...Object.keys(PARKS).map(k=>S.live[k]?.at||0))>300000;
+setInterval(()=>{if(document.hidden)return;head();if(stale())load();else if(S.tab==='now'||S.tab==='shows')draw()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){head();if(stale())load()}});
+head();draw();load();
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
