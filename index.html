@@ -14,6 +14,10 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 header{background:var(--berry);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 16px 16px}
 header h1{margin:0 0 2px;font-size:26px;line-height:1.1}
+#setbtn{background:#ffffff22;color:#fff;border:0;flex:none}#setbtn[aria-current]{background:var(--gold);color:#2a0a17}header h1{flex:1}
+details.item{padding:0}summary{list-style:none;padding:12px;cursor:pointer;display:flex;gap:12px;align-items:center;min-height:60px}summary::-webkit-details-marker{display:none}summary>div:first-child{flex:1}summary+*{padding:0 12px 12px}.price{font-size:22px;font-weight:800;text-align:right;line-height:1.05;flex:none}.price small{display:block;font-size:13px;font-weight:500;color:var(--soft)}
+.v{display:inline-block;font-size:13px;font-weight:700;border-radius:8px;padding:2px 8px;margin-top:4px;background:light-dark(#eadfe3,#4b2535)}.v.yes{background:#17663a;color:#fff}.v.may{background:var(--gold);color:#2a0a17}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:15px}dt{color:var(--soft)}dd{margin:0;font-weight:600}.how li{margin-bottom:8px}.how ul{margin:0;padding:0 12px 6px 30px}
 header p{margin:0;font-size:14px;color:#ffdbe6}
 .seg{display:flex;gap:6px;margin-top:12px}
 .seg button{flex:1;background:#ffffff22;color:#fff;border:0}
@@ -44,24 +48,27 @@ textarea{width:100%;min-height:80px;font:13px/1.4 monospace;border:1px solid var
 </style>
 </head>
 <body>
-<header><h1>Our Disney Adventure</h1><p id="status" role="status">Loading live queues</p><div class="seg" id="parks"></div></header>
+<header><div class="top"><h1>Our Disney Adventure</h1><button id="setbtn" data-a="tab" data-v="setup">Set-up</button></div><p id="status" role="status">Loading live queues</p><div class="seg" id="parks"></div></header>
 <main id="view"></main>
 <nav id="nav" aria-label="Main"></nav>
 <script>
 {
 const API='https://api.themeparks.wiki/v1/entity/', KEY='oda1';
 const PARKS={dlp:{n:'Disneyland Park',id:'dae968d5-630d-4719-8b06-3d107e944401'},daw:{n:'Adventure World',id:'ca888437-ebb4-4d50-aed2-d227f7096968'}};
-const TABS={now:'Now',rides:'Rides',map:'Map',plan:'Plan',shows:'Shows',setup:'Set-up'};
+const TABS={now:'Now',rides:'Rides',pass:'Passes',map:'Map',plan:'Plan',shows:'Shows'};
 // Minimum heights in cm. Guide only: the sign at the ride decides.
 const HEIGHT=[[/Indiana Jones/,140],[/Hyperspace/,120],[/Flight Force/,120],[/RC Racer/,120],[/Crush/,107],[/Big Thunder/,102],[/Star Tours/,102],[/Tower of Terror/,102],[/Autopia/,81],[/Parachute/,81]];
 const MINOR=/Playground|Beach|Railroad|Vehicles|Shootin|Passage|Galerie|Cabane|Adventure Isle|Galleon|Tanière|Nautilus|Labyrinth/;
 const NOTE=[[/Indiana Jones|Tanière|Riverboat/,'Closes for refurbishment on 4 January'],[/Autopia/,'Under 132 cm rides with someone taller']];
 // Average posted waits, 29 March to 1 October 2026, from MagicWait Paris: [busiest wait, time, quietest wait, time]. Not winter data: use for the pattern only.
 const USUAL=[[/Frozen Ever After/,[82,'11:00',46,'20:30']],[/Peter Pan/,[67,'12:30',46,'20:30']],[/Big Thunder/,[62,'12:30',39,'09:30']],[/Ratatouille/,[65,'12:00',35,'20:30']],[/W\.E\.B/,[52,'12:00',25,'20:30']],[/Tower of Terror/,[46,'11:30',22,'20:30']],[/Orbitron/,[55,'12:30',21,'09:30']],[/Buzz/,[51,'12:00',21,'09:30']],[/Hyperspace/,[41,'12:30',17,'20:30']],[/ROAD TRIP/,[36,'11:30',7,'09:30']],[/Flight Force/,[31,'12:00',7,'09:30']],[/^Pirates of/,[31,'13:30',6,'09:30']],[/Indiana Jones/,[33,'13:00',5,'09:30']],[/small world/,[24,'12:30',5,'09:30']],[/Phantom Manor/,[22,'15:00',5,'09:30']],[/Raiponce/,[22,'11:00',5,'20:30']],[/Star Tours/,[21,'12:30',5,'09:30']]];
+// Premier Access One prices recorded in 2026 by Julie Ears, euros per person: [lowest, highest]. Used only until a live price is available.
+const RANGE=[[/Autopia/,[5,9]],[/Flight Force/,[9,12]],[/Big Thunder/,[13,18]],[/Buzz/,[12,16]],[/ROAD TRIP/,[5,5]],[/Frozen Ever After/,[16,23]],[/Indiana Jones/,[5,9]],[/small world/,[5,5]],[/Orbitron/,[5,9]],[/Peter Pan/,[13,19]],[/Phantom Manor/,[5,5]],[/^Pirates of/,[5,9]],[/Raiponce/,[5,9]],[/Ratatouille/,[12,18]],[/W\.E\.B/,[13,18]],[/Star Tours/,[5,5]],[/Hyperspace/,[12,16]],[/Tower of Terror/,[12,16]]];
+const LANE=10; // Typical minutes still spent in the Premier Access lane.
 // How a ride feels: [level, why]. Our own judgement, not an official rating. Level 3 is intense.
 const FEEL=[[/Hyperspace/,[3,'fast launch, loops, dark and loud']],[/Flight Force/,[3,'fast launch, loops, dark and loud']],[/Tower of Terror/,[3,'sudden drops in the dark']],[/Indiana Jones/,[3,'steep, jolting, with a loop']],[/Crush/,[3,'spinning coaster, mostly dark']],[/RC Racer/,[3,'steep swings, high up']],[/Big Thunder/,[2,'fast with dark tunnels, no loops']],[/Star Tours/,[2,'simulator, can cause motion sickness']],[/Parachute/,[2,'high up, gentle drops']],[/Phantom Manor/,[2,'slow but spooky']],[/^Pirates of/,[2,'dark, with small drops']],[/Blanche-Neige/,[2,'short, with some scary scenes']],[/Tanière/,[2,'dark cave with a moving dragon']],[/Frozen Ever After/,[2,'gentle boat with one drop']]];
 const LEVEL={2:'Moderate',3:'Intense'};
-const fresh=()=>({park:'dlp',tab:'now',family:[],rides:{},plan:[],target:30,live:{},sched:{},places:{},gps:false,emt:false});
+const fresh=()=>({park:'dlp',tab:'now',family:[],rides:{},plan:[],target:30,live:{},sched:{},places:{},gps:false,emt:false,party:0});
 let S=fresh();try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const $=id=>document.getElementById(id);
@@ -100,12 +107,27 @@ const metres=(a,b)=>{const r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*
 const walk=id=>{const p=place(id);if(!me||!p)return null;const m=metres(me,p);return m>2500?null:Math.max(1,Math.round(m*1.35/60))};
 const locate=()=>new Promise(done=>{if(!navigator.geolocation){gmsg='This browser cannot share location.';return done()}navigator.geolocation.getCurrentPosition(p=>{me={la:p.coords.latitude,lo:p.coords.longitude};S.gps=true;gmsg=metres(me,{la:48.8705,lo:2.777})>2500?'You are not at the parks, so walking times are off.':'';save();done()},e=>{me=null;if(e.code===1)S.gps=false;gmsg=e.code===1?'Location is blocked. Allow it for this site in your phone settings.':'Could not find you. Try again outdoors.';save();done()},{enableHighAccuracy:true,timeout:12000,maximumAge:60000})});
 
+const pass=q=>{if(!q)return null;const t=x=>x?paris(new Date(x)):null,a=t(q.returnStart),b=t(q.returnEnd);return{ok:q.state==='AVAILABLE',eur:q.price?.amount>0&&q.price.currency==='EUR'?q.price.amount/100:null,from:a?.date===today()?a.time:'',to:b?.date===today()?b.time:''}};
+const party=()=>S.party||S.family.length||4;
+const eur=n=>'€'+(Number.isInteger(n)?n:n.toFixed(2));
+// Verdict for one ride from the live wait, live price and the free alternative later in the day.
+function verdict(r){
+  const p=r.pa||{},u=first(USUAL,r.n),now=mins(paris().time),saved=r.w==null?0:Math.max(0,r.w-LANE),riders=Math.max(0,party()-short(r.n).length);
+  const out=(k,t,why)=>({k,t,why,saved,riders,rank:{yes:0,may:1,no:2,off:3}[k]});
+  if(r.s!=='OPERATING')return out('off','Not running','The ride is closed or stopped, so do not buy yet.');
+  if(!p.ok)return out('off','None on sale','Slots may be sold out for today, or not released yet.');
+  if(p.eur==null||r.w==null)return out('off','No live price','Check the official app.');
+  if(saved<25)return out('no','Skip it',`It would only save about ${saved} min.`);
+  const per=p.eur/saved*10,later=u&&u[3]>'17:00'&&now<1080&&u[2]<=25;
+  if(saved>=45&&per<=3.5&&!later)return out('yes','Worth considering',`Saves about ${saved} min, at ${eur(Math.round(per*10)/10)} per person for each 10 min saved.`);
+  return out('may','Borderline',later?`Saves about ${saved} min now, but this queue usually drops after 19:30 for free.`:`Saves about ${saved} min, at ${eur(Math.round(per*10)/10)} per person for each 10 min saved.`);
+}
 async function load(){
   if(busy)return;busy=true;head();if(S.gps)await locate();
   const res=await Promise.allSettled(Object.entries(PARKS).map(async([k,p])=>{
     const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(API+p.id+u,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
     const j=await get('/live');
-    S.live[k]={at:Date.now(),items:(j.liveData||[]).filter(e=>e.entityType!=='RESTAURANT').map(e=>({id:e.id,n:e.name.replace(/[®™*]/g,'').trim(),t:e.entityType,s:e.status,w:e.queue?.STANDBY?.waitTime??null,single:!!e.queue?.SINGLE_RIDER,paid:!!e.queue?.PAID_RETURN_TIME,vq:!!e.queue?.RETURN_TIME,times:(e.showtimes||[]).filter(x=>x.startTime).map(x=>paris(new Date(x.startTime))).filter(x=>x.date===today()).map(x=>x.time).sort()}))};
+    S.live[k]={at:Date.now(),items:(j.liveData||[]).filter(e=>e.entityType!=='RESTAURANT').map(e=>({id:e.id,n:e.name.replace(/[®™*]/g,'').trim(),t:e.entityType,s:e.status,w:e.queue?.STANDBY?.waitTime??null,single:!!e.queue?.SINGLE_RIDER,paid:!!e.queue?.PAID_RETURN_TIME,sr:e.queue?.SINGLE_RIDER?.waitTime??null,pa:pass(e.queue?.PAID_RETURN_TIME),vq:!!e.queue?.RETURN_TIME,times:(e.showtimes||[]).filter(x=>x.startTime).map(x=>paris(new Date(x.startTime))).filter(x=>x.date===today()).map(x=>x.time).sort()}))};
     if(S.sched[k]?.on!==today()){const s=await get('/schedule');S.sched[k]={on:today(),days:(s.schedule||[]).filter(d=>d.type==='OPERATING').map(d=>({date:d.date,o:paris(new Date(d.openingTime)).time,c:paris(new Date(d.closingTime)).time}))}}
     if(S.places[k]?.on!==today()){const c=await get('/children');S.places[k]={on:today(),list:(c.children||[]).filter(e=>e.location?.latitude&&e.entityType!=='SHOW').map(e=>({id:e.id,n:e.name.replace(/[®™*]/g,'').trim(),t:e.entityType,la:+e.location.latitude,lo:+e.location.longitude}))}}
   }));
@@ -116,6 +138,7 @@ function head(){
   const l=S.live[S.park],h=S.sched[S.park]?.days.find(d=>d.date===today()),age=l&&Math.floor((Date.now()-l.at)/60000);
   $('status').textContent=(busy?'Refreshing. ':msg)+(l?`Queues ${age<1?'just updated':age>1440?'over a day old':age+' min old'}. `:'No queue data yet. ')+(h?`Open today ${h.o} to ${h.c}. `:'')+`Paris time ${paris().time}`;
   $('parks').innerHTML=Object.entries(PARKS).map(([k,p])=>`<button data-a="park" data-v="${k}" aria-pressed="${k===S.park}">${p.n}</button>`).join('');
+  $('setbtn').toggleAttribute('aria-current',S.tab==='setup');
   $('nav').innerHTML=Object.entries(TABS).map(([k,n])=>`<button data-a="tab" data-v="${k}" ${k===S.tab?'aria-current="page"':''}>${n}</button>`).join('');
 }
 const nextFixed=()=>S.plan.filter(p=>p.day===today()&&!p.done&&p.time&&until(p.time)>=0).sort((a,b)=>mins(a.time)-mins(b.time))[0];
@@ -125,7 +148,7 @@ function ranked(){
     .map(r=>({...r,score:({must:45,like:20}[rs(r.id).pri]??-10)-r.w-(walk(r.id)||0)*1.5+(timing(r)?.nudge||0)-(short(r.n).length?10:0)-(wary(r.n).length?25:0)})).sort((a,b)=>b.score-a.score);
 }
 const waitBox=r=>r.s!=='OPERATING'?`<div class="wait" style="font-size:16px">${{DOWN:'Down',CLOSED:'Closed',REFURBISHMENT:'Refurb'}[r.s]||'Closed'}</div>`:r.w==null?'':`<div class="wait">${+r.w}<small>min</small></div>`;
-const facts=r=>{const h=first(HEIGHT,r.n),o=short(r.n),n=first(NOTE,r.n);return `<div class="sub">${[walk(r.id)&&walk(r.id)+' min walk',h?h+' cm minimum':'No minimum height listed',r.single&&'single rider',r.paid&&'Premier Access'].filter(Boolean).join(' · ')}</div>${timing(r)?`<div class="tip ${timing(r).k}">${timing(r).t}</div>`:''}${first(FEEL,r.n)?`<div class="sub">${LEVEL[first(FEEL,r.n)[0]]}: ${first(FEEL,r.n)[1]}</div>`:''}${n?`<div class="sub">${n}</div>`:''}${wary(r.n).length?`<div class="warn">Check first: may be too intense for ${esc(wary(r.n).map(f=>f.n).join(', '))}.</div>`:''}${o.length?`<div class="warn">${esc(o.map(f=>f.n).join(', '))} too short. Ask about Rider Switch.</div>`:''}`};
+const facts=r=>{const h=first(HEIGHT,r.n),o=short(r.n),n=first(NOTE,r.n);return `<div class="sub">${[walk(r.id)&&walk(r.id)+' min walk',h?h+' cm minimum':'No minimum height listed',r.single&&'single rider',r.paid&&(r.pa?.ok&&r.pa.eur!=null?`Premier Access ${eur(r.pa.eur)}`:'Premier Access')].filter(Boolean).join(' · ')}</div>${timing(r)?`<div class="tip ${timing(r).k}">${timing(r).t}</div>`:''}${first(FEEL,r.n)?`<div class="sub">${LEVEL[first(FEEL,r.n)[0]]}: ${first(FEEL,r.n)[1]}</div>`:''}${n?`<div class="sub">${n}</div>`:''}${wary(r.n).length?`<div class="warn">Check first: may be too intense for ${esc(wary(r.n).map(f=>f.n).join(', '))}.</div>`:''}${o.length?`<div class="warn">${esc(o.map(f=>f.n).join(', '))} too short. Ask about Rider Switch.</div>`:''}`};
 const ride=(r,cls='')=>{const p=rs(r.id).pri;return `<article class="item ${cls} ${isDone(r.id)?'done':''}"><div class="top"><div><div class="name">${esc(r.n)}</div>${facts(r)}</div>${waitBox(r)}</div><div class="row">${[['must','Must do'],['like','Would like'],['skip','Skip']].map(([k,n])=>`<button data-a="pri" data-id="${esc(r.id)}" data-v="${k}" aria-pressed="${p===k}" class="${p===k?'on':''}">${n}</button>`).join('')}<button data-a="done" data-id="${esc(r.id)}">${isDone(r.id)?'Undo':'Done it'}</button><button data-a="addride" data-id="${esc(r.id)}">Plan it</button></div></article>`};
 const V={
 now(){
@@ -142,6 +165,32 @@ rides(){
   const f={all:'All',fav:'Favourites',ok:'Everyone fits',left:'Not done'};
   const l=items().filter(r=>r.t==='ATTRACTION'&&(filter==='all'||filter==='fav'&&['must','like'].includes(rs(r.id).pri)||filter==='ok'&&!short(r.n).length||filter==='left'&&!isDone(r.id))).sort((a,b)=>(a.s!=='OPERATING')-(b.s!=='OPERATING')||MINOR.test(a.n)-MINOR.test(b.n)||a.n.localeCompare(b.n));
   return `<div class="row" style="margin:0 0 12px">${Object.entries(f).map(([k,n])=>`<button data-a="filter" data-v="${k}" class="${filter===k?'on':''}" aria-pressed="${filter===k}">${n}</button>`).join('')}</div>${l.map(r=>ride(r)).join('')||'<p>Nothing to show yet.</p>'}`},
+pass(){
+  const l=items().filter(r=>r.paid).map(r=>({...r,x:verdict(r)})).sort((a,b)=>a.x.rank-b.x.rank||b.x.saved-a.x.saved),n=party();
+  const live=l.filter(r=>r.pa?.ok&&r.pa.eur!=null&&!/Orbitron/.test(r.n)),sum=live.reduce((a,r)=>a+r.pa.eur,0);
+  const one=r=>{const p=r.pa||{},g=first(RANGE,r.n),x=r.x,clash=p.from&&S.plan.find(q=>q.day===today()&&!q.done&&q.time>=p.from&&q.time<=p.to),u=first(USUAL,r.n);
+    return `<details class="item"><summary><div><div class="name">${esc(r.n)}</div><span class="v ${x.k}">${x.t}</span></div><div class="price">${p.ok&&p.eur!=null?`${eur(p.eur)}<small>each</small>`:g?`${g[0]===g[1]?eur(g[0]):eur(g[0])+'-'+g[1]}<small>usual</small>`:''}</div></summary><div><p style="margin:0 0 8px">${x.why}</p><dl>
+    <dt>Queue now</dt><dd>${r.s==='OPERATING'&&r.w!=null?+r.w+' min':'Not available'}</dd>
+    ${p.ok&&p.eur!=null?`<dt>Your group</dt><dd>${eur(p.eur*x.riders)} for ${x.riders}${x.riders<n?' who can ride':''}</dd>`:''}
+    ${p.ok&&p.from?`<dt>Next slot</dt><dd>${p.from} to ${p.to}</dd>`:''}
+    ${g?`<dt>Price range</dt><dd>${g[0]===g[1]?eur(g[0]):eur(g[0])+' to '+eur(g[1])}</dd>`:''}
+    ${r.sr!=null?`<dt>Single rider</dt><dd>${+r.sr} min, free, but you ride apart</dd>`:''}
+    ${u?`<dt>Free option</dt><dd>Usually about ${u[2]} min ${u[3]>'17:00'?'after 19:30':'at opening'}</dd>`:''}
+    <dt>Minimum height</dt><dd>${first(HEIGHT,r.n)?first(HEIGHT,r.n)+' cm':'None listed'}</dd></dl>
+    ${short(r.n).length?`<div class="warn">${esc(short(r.n).map(f=>f.n).join(', '))} too short. Do not buy one for them.</div>`:''}${wary(r.n).length?`<div class="warn">May be too intense for ${esc(wary(r.n).map(f=>f.n).join(', '))}.</div>`:''}${clash?`<div class="warn">This slot overlaps ${esc(clash.n)} at ${esc(clash.time)}.</div>`:''}
+    ${p.ok&&p.from?`<div class="row"><button data-a="bought" data-id="${esc(r.id)}" data-v="${p.from}">I bought this: add ${p.from} to plan</button></div>`:''}</div></details>`};
+  return `<h2>Premier Access</h2><div class="item top"><div><div class="name">${n} ${n===1?'person':'people'} riding</div><div class="sub">Used for group prices</div></div><button data-a="party" data-v="-1" aria-label="One fewer">-</button><button data-a="party" data-v="1" aria-label="One more">+</button></div>
+  <details class="item how"><summary><div class="name">How it works</div><div class="sub">Tap to read</div></summary><ul>
+  <li><b>It is a paid shorter queue</b> for one ride. Expect 5 to 15 minutes in its own lane, not a walk-on.</li>
+  <li><b>Buy on the day</b> in the official Disneyland Paris app once you are in the park, or at City Hall or Studio Services. Link everyone's tickets first.</li>
+  <li><b>You get the next free one hour slot.</b> You cannot choose any time you like. As slots sell, the next one moves later, and popular rides can sell out.</li>
+  <li><b>Everyone aged 3 or over needs their own.</b> Check heights first.</li>
+  <li><b>No refunds or swaps,</b> even if you miss the slot. If the ride breaks down in your slot, ask a Cast Member.</li>
+  <li><b>The price is set for the day,</b> so waiting will not make it cheaper. It does change from day to day.</li>
+  <li><b>Up to 3 per ride,</b> per person, per day.</li></ul></details>
+  <p class="note">Tap a ride for details. Prices and slots are live but can be a few minutes old: the official app has the final word. You cannot buy here.</p>
+  ${l.map(one).join('')||'<p>No Premier Access rides to show yet.</p>'}
+  <h2>What about Ultimate?</h2><p>One pass, each eligible ride once, no time slots. It has cost about €110 to €230 per person in 2026, so roughly ${eur(110*n)} to ${eur(230*n)} for ${n}. Orbitron is not included.</p>${live.length?`<p>For comparison, buying all ${live.length} rides on sale in this park singly would cost ${eur(sum)} each today. Two or three single rides is usually far cheaper.</p>`:''}`},
 map(){return `<div id="map" role="region" aria-label="Park map"></div><div class="row" style="margin:0 0 10px"><button data-a="gps">Show where I am</button><button data-a="food" class="${food?'on':''}" aria-pressed="${food}">Restaurants</button></div><p class="note" id="gmsg" role="status">${gmsg}</p><div id="sel"></div><p class="note">Numbers are posted waits in minutes. Gold is within your ${+S.target} minute limit, grey is closed or stopped. Tap a pin for details.</p>`},
 plan(){
   day=day||([ '2027-01-02','2027-01-03'].includes(today())?today():'2027-01-02');
@@ -158,7 +207,7 @@ setup(){
   <h2>Longest queue you like</h2><label>Minutes <input id="target" type="number" inputmode="numeric" min="5" max="180" value="${+S.target}"></label>
   <h2>Extra Magic Time</h2><button data-a="emt" class="${S.emt?'on':''}" aria-pressed="${S.emt}">${S.emt?'Yes, we have early entry':'We do not have early entry'}</button><p class="note">Adds the 08:45 Anna and Elsa slot release to the countdown.</p>
   <h2>Copy to another phone</h2><p class="note">This sends family, priorities and plan. It is a copy, not a live link: later changes do not carry across.</p><textarea id="code" aria-label="Transfer code" placeholder="Paste a code here"></textarea><div class="row"><button data-a="export">Make and copy my code</button><button data-a="import">Load pasted code</button></div><p id="cmsg" role="status" class="note"></p>
-  <h2>About</h2><p class="note">Names, heights, plans and your location stay on this phone. Map by OpenStreetMap. Live data from <a href="https://themeparks.wiki">ThemeParks.wiki</a>. Usual queue times come from <a href="https://magicwaitparis.com/blog/premier-access-worth-it-data-disneyland-paris/">MagicWait Paris</a>, March to October 2026, so winter days will differ. Intensity labels are our own judgement. Heights are a guide: Cast Members and the sign at the ride decide. Keep the official app for tickets, Premier Access and character queues. This is a private family tool and is not affiliated with Disney.</p>`}
+  <h2>About</h2><p class="note">Names, heights, plans and your location stay on this phone. Map by OpenStreetMap. Live data from <a href="https://themeparks.wiki">ThemeParks.wiki</a>. Usual queue times come from <a href="https://magicwaitparis.com/blog/premier-access-worth-it-data-disneyland-paris/">MagicWait Paris</a>, March to October 2026, so winter days will differ. Price ranges come from <a href="https://julieears.com/us/guides/disneyland-paris-premier-access/">Julie Ears</a>. Premier Access verdicts are our own rule of thumb. Intensity labels are our own judgement. Heights are a guide: Cast Members and the sign at the ride decide. Keep the official app for tickets, Premier Access and character queues. This is a private family tool and is not affiliated with Disney.</p>`}
 };
 const draw=()=>{if(S.tab==='map'&&map&&$('map'))return pins();if(map){map.remove();map=null}$('view').innerHTML=V[S.tab]();if(S.tab==='map')openMap()};
 let lib;
@@ -192,6 +241,8 @@ document.addEventListener('click',async e=>{
   else if(a==='addride'){add(find(id).n,'',tripDay());b.textContent='Added';save();return}
   else if(a==='addshow'){add(find(id).n,v,today());b.textContent='Added';save();return}
   else if(a==='addplace'){add(place(id).n,'',tripDay());b.textContent='Added';save();return}
+  else if(a==='party')S.party=Math.min(12,Math.max(1,party()+ +v));
+  else if(a==='bought'){add('Premier Access: '+find(id).n,v,today());b.textContent='Added. Check the time matches your ticket';save();return}
   else if(a==='gps'){b.textContent='Finding you';await locate();b.textContent='Show where I am';if(S.tab==='map'&&map&&me&&!gmsg)map.setView([me.la,me.lo],17)}
   else if(a==='food'){food=!food;b.classList.toggle('on',food);b.setAttribute('aria-pressed',food)}
   else if(a==='filter')filter=v;else if(a==='day')day=v;
