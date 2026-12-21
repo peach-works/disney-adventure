@@ -31,6 +31,7 @@ button{font-weight:600;cursor:pointer}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1 1 auto}
 .on{background:var(--berry);color:#fff;border-color:var(--berry)}
 .warn{color:var(--bad);font-size:14px;font-weight:600}.best .warn{color:#7d1006}
+.tip{font-size:14px;font-weight:600}.tip.good{color:light-dark(#17663a,#7fdca4)}.tip.high{color:var(--bad)}.best .tip{color:#2a0a17}.soon{background:var(--berry);color:#fff}.soon .sub{color:#ffdbe6}
 .done .name{text-decoration:line-through}.done{opacity:.65}
 .note{font-size:14px;color:var(--soft)}a{color:var(--link)}
 #map{height:52vh;min-height:300px;border-radius:14px;border:1px solid var(--line);z-index:0;margin-bottom:10px}
@@ -55,7 +56,12 @@ const TABS={now:'Now',rides:'Rides',map:'Map',plan:'Plan',shows:'Shows',setup:'S
 const HEIGHT=[[/Indiana Jones/,140],[/Hyperspace/,120],[/Flight Force/,120],[/RC Racer/,120],[/Crush/,107],[/Big Thunder/,102],[/Star Tours/,102],[/Tower of Terror/,102],[/Autopia/,81],[/Parachute/,81]];
 const MINOR=/Playground|Beach|Railroad|Vehicles|Shootin|Passage|Galerie|Cabane|Adventure Isle|Galleon|Tanière|Nautilus|Labyrinth/;
 const NOTE=[[/Indiana Jones|Tanière|Riverboat/,'Closes for refurbishment on 4 January'],[/Autopia/,'Under 132 cm rides with someone taller']];
-const fresh=()=>({park:'dlp',tab:'now',family:[],rides:{},plan:[],target:30,live:{},sched:{},places:{},gps:false});
+// Average posted waits, 29 March to 1 October 2026, from MagicWait Paris: [busiest wait, time, quietest wait, time]. Not winter data: use for the pattern only.
+const USUAL=[[/Frozen Ever After/,[82,'11:00',46,'20:30']],[/Peter Pan/,[67,'12:30',46,'20:30']],[/Big Thunder/,[62,'12:30',39,'09:30']],[/Ratatouille/,[65,'12:00',35,'20:30']],[/W\.E\.B/,[52,'12:00',25,'20:30']],[/Tower of Terror/,[46,'11:30',22,'20:30']],[/Orbitron/,[55,'12:30',21,'09:30']],[/Buzz/,[51,'12:00',21,'09:30']],[/Hyperspace/,[41,'12:30',17,'20:30']],[/ROAD TRIP/,[36,'11:30',7,'09:30']],[/Flight Force/,[31,'12:00',7,'09:30']],[/^Pirates of/,[31,'13:30',6,'09:30']],[/Indiana Jones/,[33,'13:00',5,'09:30']],[/small world/,[24,'12:30',5,'09:30']],[/Phantom Manor/,[22,'15:00',5,'09:30']],[/Raiponce/,[22,'11:00',5,'20:30']],[/Star Tours/,[21,'12:30',5,'09:30']]];
+// How a ride feels: [level, why]. Our own judgement, not an official rating. Level 3 is intense.
+const FEEL=[[/Hyperspace/,[3,'fast launch, loops, dark and loud']],[/Flight Force/,[3,'fast launch, loops, dark and loud']],[/Tower of Terror/,[3,'sudden drops in the dark']],[/Indiana Jones/,[3,'steep, jolting, with a loop']],[/Crush/,[3,'spinning coaster, mostly dark']],[/RC Racer/,[3,'steep swings, high up']],[/Big Thunder/,[2,'fast with dark tunnels, no loops']],[/Star Tours/,[2,'simulator, can cause motion sickness']],[/Parachute/,[2,'high up, gentle drops']],[/Phantom Manor/,[2,'slow but spooky']],[/^Pirates of/,[2,'dark, with small drops']],[/Blanche-Neige/,[2,'short, with some scary scenes']],[/Tanière/,[2,'dark cave with a moving dragon']],[/Frozen Ever After/,[2,'gentle boat with one drop']]];
+const LEVEL={2:'Moderate',3:'Intense'};
+const fresh=()=>({park:'dlp',tab:'now',family:[],rides:{},plan:[],target:30,live:{},sched:{},places:{},gps:false,emt:false});
 let S=fresh();try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const $=id=>document.getElementById(id);
@@ -69,6 +75,24 @@ const rs=id=>S.rides[id]||{};
 const today=()=>paris().date;
 const isDone=id=>rs(id).done===today();
 const short=n=>first(HEIGHT,n)?S.family.filter(f=>+f.h&&+f.h<first(HEIGHT,n)):[];
+const wary=n=>first(FEEL,n)?.[0]===3?S.family.filter(f=>f.calm):[];
+// Compares the posted wait now with the ride's usual range. Returns a tone, a sentence and a ranking nudge.
+function timing(r){
+  const u=first(USUAL,r.n);if(!u||r.w==null||r.s!=='OPERATING')return null;
+  const[hi,,lo,at]=u,now=mins(paris().time),eve=at>'17:00',nudge=Math.max(-15,Math.min(15,((hi+lo)/2-r.w)*.3));
+  if(r.w<=lo+5)return{k:'good',t:'Go now: low for this ride',nudge};
+  const when=eve?(now<1170?'Usually shortest after 19:30':'Usually shortest late, so check again'):(now<630?'Usually shortest right now, early on':'Usually shortest at opening');
+  if(r.w>=hi)return{k:'high',t:'High for this ride. '+when,nudge};
+  return r.w<(hi+lo)/2?{k:'good',t:'Lower than usual for the day',nudge}:{k:'',t:when,nudge};
+}
+const drops=()=>[...(S.emt?['08:45']:[]),'09:45','14:00'];
+function slots(){
+  const d=new Date(),p=paris(d),sec=mins(p.time)*60+d.getSeconds(),n=drops().find(t=>mins(t)*60+120>sec);
+  if(!n)return{n:null,t:'No more character slot releases today.'};
+  const left=mins(n)*60-sec,m=Math.floor(left/60);
+  return{n,left,t:left<=0?'Open now. Switch to the official app.':left<600?`${m}:${String(left%60).padStart(2,'0')} to go`:m<60?`${m} min to go`:`${Math.floor(m/60)} h ${m%60} min to go`};
+}
+const slotCard=()=>{const x=slots();return x.n?`<div class="item ${x.left<600?'soon':''}" id="slot"><div class="name">Character slots open at ${x.n}</div><div class="wait" id="slott" style="text-align:left;margin:6px 0">${x.t}</div><div class="sub">${x.n==='08:45'?'Anna and Elsa only, for Extra Magic Time guests. ':''}Join in the official Disneyland Paris app, once you are in the park. Have everyone's tickets linked first. Times are Paris time and can change.</div></div>`:''};
 let msg='',busy=false,filter='all',day='',me=null,map=null,layer=null,mapPark='',sel='',food=false,gmsg='';
 const place=(id,park=S.park)=>S.places[park]?.list.find(p=>p.id===id);
 const metres=(a,b)=>{const r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.hypot(x,y)*6371000};
@@ -98,10 +122,10 @@ const nextFixed=()=>S.plan.filter(p=>p.day===today()&&!p.done&&p.time&&until(p.t
 function ranked(){
   const nx=nextFixed(),gap=nx?until(nx.time):1e4;
   return items().filter(r=>r.t==='ATTRACTION'&&r.s==='OPERATING'&&r.w!=null&&!isDone(r.id)&&rs(r.id).pri!=='skip'&&(!MINOR.test(r.n)||rs(r.id).pri)&&r.w+20+(walk(r.id)||0)<=gap)
-    .map(r=>({...r,score:({must:45,like:20}[rs(r.id).pri]??-10)-r.w-(walk(r.id)||0)*1.5-(short(r.n).length?10:0)})).sort((a,b)=>b.score-a.score);
+    .map(r=>({...r,score:({must:45,like:20}[rs(r.id).pri]??-10)-r.w-(walk(r.id)||0)*1.5+(timing(r)?.nudge||0)-(short(r.n).length?10:0)-(wary(r.n).length?25:0)})).sort((a,b)=>b.score-a.score);
 }
 const waitBox=r=>r.s!=='OPERATING'?`<div class="wait" style="font-size:16px">${{DOWN:'Down',CLOSED:'Closed',REFURBISHMENT:'Refurb'}[r.s]||'Closed'}</div>`:r.w==null?'':`<div class="wait">${+r.w}<small>min</small></div>`;
-const facts=r=>{const h=first(HEIGHT,r.n),o=short(r.n),n=first(NOTE,r.n);return `<div class="sub">${[walk(r.id)&&walk(r.id)+' min walk',h?h+' cm minimum':'No minimum height listed',r.single&&'single rider',r.paid&&'Premier Access'].filter(Boolean).join(' · ')}</div>${n?`<div class="sub">${n}</div>`:''}${o.length?`<div class="warn">${esc(o.map(f=>f.n).join(', '))} too short. Ask about Rider Switch.</div>`:''}`};
+const facts=r=>{const h=first(HEIGHT,r.n),o=short(r.n),n=first(NOTE,r.n);return `<div class="sub">${[walk(r.id)&&walk(r.id)+' min walk',h?h+' cm minimum':'No minimum height listed',r.single&&'single rider',r.paid&&'Premier Access'].filter(Boolean).join(' · ')}</div>${timing(r)?`<div class="tip ${timing(r).k}">${timing(r).t}</div>`:''}${first(FEEL,r.n)?`<div class="sub">${LEVEL[first(FEEL,r.n)[0]]}: ${first(FEEL,r.n)[1]}</div>`:''}${n?`<div class="sub">${n}</div>`:''}${wary(r.n).length?`<div class="warn">Check first: may be too intense for ${esc(wary(r.n).map(f=>f.n).join(', '))}.</div>`:''}${o.length?`<div class="warn">${esc(o.map(f=>f.n).join(', '))} too short. Ask about Rider Switch.</div>`:''}`};
 const ride=(r,cls='')=>{const p=rs(r.id).pri;return `<article class="item ${cls} ${isDone(r.id)?'done':''}"><div class="top"><div><div class="name">${esc(r.n)}</div>${facts(r)}</div>${waitBox(r)}</div><div class="row">${[['must','Must do'],['like','Would like'],['skip','Skip']].map(([k,n])=>`<button data-a="pri" data-id="${esc(r.id)}" data-v="${k}" aria-pressed="${p===k}" class="${p===k?'on':''}">${n}</button>`).join('')}<button data-a="done" data-id="${esc(r.id)}">${isDone(r.id)?'Undo':'Done it'}</button><button data-a="addride" data-id="${esc(r.id)}">Plan it</button></div></article>`};
 const V={
 now(){
@@ -109,10 +133,11 @@ now(){
   const count=Object.values(S.rides).filter(r=>r.done===today()).length;
   return `${S.family.length?'':'<div class="item"><div class="name">Add your family first</div><div class="sub">Heights decide which rides are flagged.</div><div class="row"><button data-a="tab" data-v="setup">Open Set-up</button></div></div>'}
   ${nx?`<div class="item"><div class="name">Next: ${esc(nx.n)} at ${nx.time}</div><div class="sub">In ${until(nx.time)} min. Rides that would make you late are left out below.</div></div>`:''}
+  ${slots().left<5400?slotCard():''}
   <h2>Go here next</h2>${l[0]?ride(l[0],'best'):'<p>No open ride fits right now. The park may be closed, or your next plan item is too close.</p>'}
   ${l.length>1?'<h2>Then consider</h2>'+l.slice(1,4).map(r=>ride(r)).join(''):''}
   ${down.length?`<p class="warn">Must-dos that have stopped: ${esc(down.map(r=>r.n).join(', '))}</p>`:''}
-  <p class="note">${good.length} rides at or under your ${+S.target} minute limit. ${count} done today. Ranking uses your priorities, the posted wait and your next fixed plan. ${me&&!gmsg?'Walking time counts too.':'Turn on location to count walking time.'}</p>${me&&!gmsg?'':'<button data-a="gps">Use my location</button> '}<span class="note">${gmsg}</span> <button data-a="refresh">Refresh queues</button>`},
+  <p class="note">${good.length} rides at or under your ${+S.target} minute limit. ${count} done today. Ranking uses your priorities, the posted wait, whether that is low for the ride, and your next fixed plan. ${me&&!gmsg?'Walking time counts too.':'Turn on location to count walking time.'}</p>${me&&!gmsg?'':'<button data-a="gps">Use my location</button> '}<span class="note">${gmsg}</span> <button data-a="refresh">Refresh queues</button>`},
 rides(){
   const f={all:'All',fav:'Favourites',ok:'Everyone fits',left:'Not done'};
   const l=items().filter(r=>r.t==='ATTRACTION'&&(filter==='all'||filter==='fav'&&['must','like'].includes(rs(r.id).pri)||filter==='ok'&&!short(r.n).length||filter==='left'&&!isDone(r.id))).sort((a,b)=>(a.s!=='OPERATING')-(b.s!=='OPERATING')||MINOR.test(a.n)-MINOR.test(b.n)||a.n.localeCompare(b.n));
@@ -126,13 +151,14 @@ plan(){
   <form id="addform" class="item"><label>Add something <input id="addname" required maxlength="80" placeholder="Lunch, character meet, meeting point"></label><label>Time, if fixed <input id="addtime" type="time"></label><div class="row"><button class="on">Add to plan</button></div></form>`},
 shows(){
   const l=items().filter(r=>r.t==='SHOW'&&(r.times.length||r.vq)).map(r=>({...r,nx:r.times.find(t=>until(t)>=0)})).sort((a,b)=>(a.nx?mins(a.nx):a.vq?2000:3000)-(b.nx?mins(b.nx):b.vq?2000:3000));
-  return `<p class="note">Today's times, soonest first. Virtual queues must be joined in the official Disneyland Paris app.</p>${l.map(r=>`<article class="item"><div class="top"><div><div class="name">${esc(r.n)}</div><div class="sub">${r.times.length?r.times.join(', '):'Virtual queue or return time'}</div></div>${r.nx?`<div class="wait">${until(r.nx)<60?until(r.nx)+'<small>min to go</small>':r.nx+'<small>next</small>'}</div>`:r.times.length?'<div class="sub">Finished</div>':''}</div>${r.nx?`<div class="row"><button data-a="addshow" data-id="${esc(r.id)}" data-v="${r.nx}">Plan the ${r.nx}</button></div>`:''}</article>`).join('')||'<p>No show times yet for today.</p>'}`},
+  return `<p class="note">Today's times, soonest first. Virtual queues must be joined in the official Disneyland Paris app.</p>${slotCard()}${l.map(r=>`<article class="item"><div class="top"><div><div class="name">${esc(r.n)}</div><div class="sub">${r.times.length?r.times.join(', '):'Virtual queue or return time'}</div></div>${r.nx?`<div class="wait">${until(r.nx)<60?until(r.nx)+'<small>min to go</small>':r.nx+'<small>next</small>'}</div>`:r.times.length?'<div class="sub">Finished</div>':''}</div>${r.nx?`<div class="row"><button data-a="addshow" data-id="${esc(r.id)}" data-v="${r.nx}">Plan the ${r.nx}</button></div>`:''}</article>`).join('')||'<p>No show times yet for today.</p>'}`},
 setup(){
-  return `<h2>Family</h2>${S.family.map((f,i)=>`<div class="item top"><div><div class="name">${esc(f.n)}</div><div class="sub">${f.h?esc(f.h)+' cm':'No height set'}</div></div><button data-a="fdel" data-v="${i}">Remove</button></div>`).join('')}
+  return `<h2>Family</h2>${S.family.map((f,i)=>`<div class="item top"><div><div class="name">${esc(f.n)}</div><div class="sub">${f.h?esc(f.h)+' cm':'No height set'}</div></div><div class="row" style="margin:0"><button data-a="calm" data-v="${i}" class="${f.calm?'on':''}" aria-pressed="${!!f.calm}">Wary of intense rides</button><button data-a="fdel" data-v="${i}">Remove</button></div></div>`).join('')}
   <form id="famform" class="item"><label>Name <input id="fname" required maxlength="30"></label><label>Height in cm (optional for adults) <input id="fheight" type="number" inputmode="numeric" min="50" max="220"></label><div class="row"><button class="on">Add person</button></div></form>
   <h2>Longest queue you like</h2><label>Minutes <input id="target" type="number" inputmode="numeric" min="5" max="180" value="${+S.target}"></label>
+  <h2>Extra Magic Time</h2><button data-a="emt" class="${S.emt?'on':''}" aria-pressed="${S.emt}">${S.emt?'Yes, we have early entry':'We do not have early entry'}</button><p class="note">Adds the 08:45 Anna and Elsa slot release to the countdown.</p>
   <h2>Copy to another phone</h2><p class="note">This sends family, priorities and plan. It is a copy, not a live link: later changes do not carry across.</p><textarea id="code" aria-label="Transfer code" placeholder="Paste a code here"></textarea><div class="row"><button data-a="export">Make and copy my code</button><button data-a="import">Load pasted code</button></div><p id="cmsg" role="status" class="note"></p>
-  <h2>About</h2><p class="note">Names, heights, plans and your location stay on this phone. Map by OpenStreetMap. Live data from <a href="https://themeparks.wiki">ThemeParks.wiki</a>. Heights are a guide: Cast Members and the sign at the ride decide. Keep the official app for tickets, Premier Access and character queues. This is a private family tool and is not affiliated with Disney.</p>`}
+  <h2>About</h2><p class="note">Names, heights, plans and your location stay on this phone. Map by OpenStreetMap. Live data from <a href="https://themeparks.wiki">ThemeParks.wiki</a>. Usual queue times come from <a href="https://magicwaitparis.com/blog/premier-access-worth-it-data-disneyland-paris/">MagicWait Paris</a>, March to October 2026, so winter days will differ. Intensity labels are our own judgement. Heights are a guide: Cast Members and the sign at the ride decide. Keep the official app for tickets, Premier Access and character queues. This is a private family tool and is not affiliated with Disney.</p>`}
 };
 const draw=()=>{if(S.tab==='map'&&map&&$('map'))return pins();if(map){map.remove();map=null}$('view').innerHTML=V[S.tab]();if(S.tab==='map')openMap()};
 let lib;
@@ -171,10 +197,11 @@ document.addEventListener('click',async e=>{
   else if(a==='filter')filter=v;else if(a==='day')day=v;
   else if(a==='pdone')p.done=!p.done;else if(a==='up')move(v,-1);else if(a==='down')move(v,1);
   else if(a==='del')S.plan=S.plan.filter(x=>x.k!==v);
+  else if(a==='calm')S.family[+v].calm=!S.family[+v].calm;else if(a==='emt')S.emt=!S.emt;
   else if(a==='fdel')S.family.splice(+v,1);
   else if(a==='refresh')return load();
-  else if(a==='export'){const{family,rides,plan,target}=S;$('code').value=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({family,rides,plan,target}))));try{await navigator.clipboard.writeText($('code').value);$('cmsg').textContent='Copied. Paste it into a message to the other phone.'}catch{$('code').select();$('cmsg').textContent='Select the code above and copy it.'}return}
-  else if(a==='import'){try{const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob($('code').value.trim()),c=>c.charCodeAt(0))));if(!Array.isArray(d.family)||!Array.isArray(d.plan)||typeof d.rides!=='object')throw 0;S={...S,family:d.family,rides:d.rides||{},target:+d.target||30,plan:d.plan.map(x=>({k:String(x.k).replace(/\W/g,''),n:String(x.n),time:/^\d\d:\d\d$/.test(x.time)?x.time:'',day:String(x.day),done:!!x.done}))};all();$('cmsg').textContent='Loaded.'}catch{$('cmsg').textContent='That code did not work. Copy the whole code and try again.'}return}
+  else if(a==='export'){const{family,rides,plan,target,emt}=S;$('code').value=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({family,rides,plan,target,emt}))));try{await navigator.clipboard.writeText($('code').value);$('cmsg').textContent='Copied. Paste it into a message to the other phone.'}catch{$('code').select();$('cmsg').textContent='Select the code above and copy it.'}return}
+  else if(a==='import'){try{const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob($('code').value.trim()),c=>c.charCodeAt(0))));if(!Array.isArray(d.family)||!Array.isArray(d.plan)||typeof d.rides!=='object')throw 0;S={...S,family:d.family,rides:d.rides||{},target:+d.target||30,emt:!!d.emt,plan:d.plan.map(x=>({k:String(x.k).replace(/\W/g,''),n:String(x.n),time:/^\d\d:\d\d$/.test(x.time)?x.time:'',day:String(x.day),done:!!x.done}))};all();$('cmsg').textContent='Loaded.'}catch{$('cmsg').textContent='That code did not work. Copy the whole code and try again.'}return}
   all();
 });
 document.addEventListener('submit',e=>{e.preventDefault();
@@ -185,6 +212,8 @@ document.addEventListener('change',e=>{if(e.target.dataset.time){S.plan.find(p=>
 const stale=()=>Date.now()-Math.min(...Object.keys(PARKS).map(k=>S.live[k]?.at||0))>300000;
 setInterval(()=>{if(document.hidden)return;head();if(stale())load();else if(S.tab==='now'||S.tab==='shows')draw()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){head();if(stale())load()}});
+let was='';
+setInterval(()=>{if(document.hidden)return;const x=slots(),e=$('slott');if(e)e.textContent=x.t;const k=x.n+(x.left<600)+(x.left<5400);if(was&&k!==was&&['now','shows'].includes(S.tab))draw();was=k},1000);
 head();draw();load();
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
